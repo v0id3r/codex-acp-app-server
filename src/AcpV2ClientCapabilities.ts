@@ -8,7 +8,8 @@ import type * as acpV2 from "@agentclientprotocol/sdk/experimental/v2/unstable";
  * Fields that exist on v2 carry over at the same relative path: `elicitation`, `auth._meta`
  * (gateway) and `_meta` (JetBrains AIR). Plan updates, compaction and notices need no client
  * capability on v2, so their v1 probes (`plan`, `session.compaction`, `session.notices`) are
- * always set, and so is `session.cursors`: v2 needs no capability for cursors. `subagents` stays absent.
+ * always set, and so is `session.cursors`: v2 needs no capability for cursors. `session.promptSuggestions`
+ * carries over. `subagents` stays absent.
  */
 export function toV1ClientCapabilitiesView(
     capabilities: acpV2.ClientCapabilities | null | undefined,
@@ -32,6 +33,9 @@ export function toV1ClientCapabilitiesView(
     }
     if (capabilities._meta != null) {
         view._meta = capabilities._meta;
+    }
+    if (capabilities.session?.promptSuggestions != null) {
+        view.session = {...view.session, promptSuggestions: capabilities.session.promptSuggestions};
     }
     return view;
 }

@@ -13,6 +13,7 @@ import {
 import type {ThreadItem} from "../../app-server/v2";
 
 const airCapabilities = {_meta: {jetbrains: {air: {version: 1}}}};
+const suggestionCapabilities = {session: {promptSuggestions: {}}};
 
 function agentMessage(text: string, phase: "commentary" | "final_answer" | null): ThreadItem {
     return {type: "agentMessage", id: `msg-${phase}`, text, phase, moderation: null, memoryCitation: null, delivery: null, questions: null};
@@ -26,6 +27,12 @@ function suggestionUpdates(client: PromptSession): unknown[] {
             ? [meta["promptSuggestions"]]
             : [];
     });
+}
+
+/** The `suggestions` of the `prompt_suggestions_update`s the client received, in order. */
+function standardSuggestionUpdates(client: PromptSession): unknown[] {
+    return client.scopedUpdates.flatMap(({update}) =>
+        update.sessionUpdate === "prompt_suggestions_update" ? [(update as {suggestions: unknown}).suggestions] : []);
 }
 
 /** Runs turn number `index` (from 0) to completion; its id is `turn-${index + 1}`. */
@@ -56,10 +63,10 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
 
     let sampleParams: Array<Record<string, unknown>> = [];
 
-    function connect(air: boolean) {
+    function connect(air: boolean, capabilities: object | null = air ? airCapabilities : null) {
         sampleParams = [];
         return connectSession(protocolVersion, {
-            ...(air ? {clientCapabilities: airCapabilities, v1ClientCapabilities: airCapabilities} : {}),
+            ...(capabilities ? {clientCapabilities: capabilities, v1ClientCapabilities: capabilities} : {}),
             codexResponses: {
                 "thread/sample": async params => {
                     sampleParams.push(params as Record<string, unknown>);
@@ -90,6 +97,22 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
             {suggestions: [{text: "Run the tests"}]},
             {suggestions: []},
         ]);
+    });
+
+    /** A client that advertised `session.promptSuggestions` gets the ACP update, and no AIR meta. */
+    it("publishes prompt_suggestions_update to a client that advertised it", async () => {
+        const client = await connect(false, suggestionCapabilities);
+        closeClient = () => client.connection.close();
+
+        await runTurn(client, protocolVersion, 0, "Fix the bug", "Fixed the bug.");
+        await vi.waitFor(() => expect(standardSuggestionUpdates(client)).toEqual([
+            [{prompt: [{type: "text", text: "Run the tests"}]}],
+        ]));
+
+        await runTurn(client, protocolVersion, 1, "Run the tests", "Tests pass.");
+        await vi.waitFor(() => expect(standardSuggestionUpdates(client)).toHaveLength(3));
+        expect(standardSuggestionUpdates(client)[1]).toEqual([]);
+        expect(suggestionUpdates(client)).toEqual([]);
     });
 
     /** The prediction samples the session's own thread, anchored at the turn that just completed. */

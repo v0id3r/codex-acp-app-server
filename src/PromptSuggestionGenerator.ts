@@ -31,6 +31,14 @@ export function promptSuggestionsMeta(text: string | null): Record<string, unkno
     return {[PROMPT_SUGGESTIONS_META_KEY]: {suggestions: text === null ? [] : [{text}]}};
 }
 
+/** The ACP `prompt_suggestions_update` that publishes `text`. `null` sends an empty list, which withdraws it. */
+export function promptSuggestionsUpdate(text: string | null) {
+    return {
+        sessionUpdate: "prompt_suggestions_update" as const,
+        suggestions: text === null ? [] : [{prompt: [{type: "text" as const, text}]}],
+    };
+}
+
 /** Publishes `text` to the client; `null` clears the suggestion the client holds. */
 export type PublishPromptSuggestion = (text: string | null) => Promise<void>;
 

@@ -244,7 +244,12 @@ import {
 } from "./AuthStatusMeta";
 import {randomUUID} from "node:crypto";
 import {TitleGenerator} from "./TitleGenerator";
-import {PromptSuggestionGenerator, promptSuggestionsEnabled, promptSuggestionsMeta} from "./PromptSuggestionGenerator";
+import {
+    PromptSuggestionGenerator,
+    promptSuggestionsEnabled,
+    promptSuggestionsMeta,
+    promptSuggestionsUpdate,
+} from "./PromptSuggestionGenerator";
 import {once} from "node:events";
 import {
     AIR_AGENT_FILE_CHANGE_REPORT_KEY,
@@ -4810,14 +4815,14 @@ export class CodexAcpServer {
     }
 
     private createPromptSuggestions(sessionState: SessionState): PromptSuggestionGenerator | undefined {
-        if (!sessionState.clientCapabilities.airClient || !promptSuggestionsEnabled()) return undefined;
+        const {airClient, promptSuggestions} = sessionState.clientCapabilities;
+        if (!(airClient || promptSuggestions) || !promptSuggestionsEnabled()) return undefined;
         return new PromptSuggestionGenerator(
             this.codexAcpClient.appServerClient,
             async text => {
-                await new ACPSessionConnection(this.connection, sessionState.sessionId).update({
-                    sessionUpdate: "session_info_update",
-                    _meta: promptSuggestionsMeta(text),
-                });
+                const session = new ACPSessionConnection(this.connection, sessionState.sessionId);
+                if (promptSuggestions) await session.update(promptSuggestionsUpdate(text));
+                if (airClient) await session.update({sessionUpdate: "session_info_update", _meta: promptSuggestionsMeta(text)});
             },
         );
     }

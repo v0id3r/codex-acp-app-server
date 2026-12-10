@@ -28,6 +28,7 @@ export type AirCapabilities = {
 
 type ClientCapabilityValues = {
     readonly airClient: boolean;
+    readonly promptSuggestions: boolean;
     readonly airToolCallContract: boolean;
     readonly terminalOutput: boolean;
     readonly terminalOutputDelta: boolean;
@@ -47,6 +48,7 @@ type ClientCapabilityValues = {
 export class ClientCapabilities {
     static readonly DEFAULT = new ClientCapabilities({
         airClient: false,
+        promptSuggestions: false,
         airToolCallContract: false,
         terminalOutput: false,
         terminalOutputDelta: false,
@@ -58,6 +60,8 @@ export class ClientCapabilities {
 
     /** The client declares `_meta.jetbrains.air`. */
     readonly airClient: boolean;
+    /** The client declares `session.promptSuggestions` and takes `prompt_suggestions_update`. */
+    readonly promptSuggestions: boolean;
     /** The client gets the tool call reports of the AIR tool call contract. Only AIR on ACP v1 does. */
     readonly airToolCallContract: boolean;
     /** The client declares `_meta.terminal_output`, the Zed convention for command output chunks. */
@@ -73,6 +77,7 @@ export class ClientCapabilities {
 
     private constructor(values: ClientCapabilityValues) {
         this.airClient = values.airClient;
+        this.promptSuggestions = values.promptSuggestions;
         this.airToolCallContract = values.airToolCallContract;
         this.terminalOutput = values.terminalOutput;
         this.terminalOutputDelta = values.terminalOutputDelta;
@@ -87,6 +92,7 @@ export class ClientCapabilities {
         const diffPatch = clientSupportsAirCapability(capabilities, AIR_DIFF_PATCH_KEY);
         return new ClientCapabilities({
             airClient,
+            promptSuggestions: capabilities?.session?.promptSuggestions != null,
             airToolCallContract: airClient,
             terminalOutput: capabilities?._meta?.["terminal_output"] === true,
             terminalOutputDelta: capabilities?._meta?.["terminal_output_delta"] === true,
@@ -112,6 +118,7 @@ export class ClientCapabilities {
     static fromV2(capabilities: acp.ClientCapabilities | null | undefined): ClientCapabilities {
         return new ClientCapabilities({
             airClient: isAirClient(capabilities),
+            promptSuggestions: capabilities?.session?.promptSuggestions != null,
             airToolCallContract: false,
             terminalOutput: true,
             terminalOutputDelta: false,

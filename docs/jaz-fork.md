@@ -8,13 +8,15 @@ covers its contract.
 | ----------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | v2 steering             | `src/CodexAcpServer.ts`                                            | Slash commands and skills stay out of a running v2 turn's steer and keep their own prompt slot.                                                                     |
 | Model id without effort | `src/ModelId.ts`, `src/ModelConfigOption.ts`, `src/CodexAcpServer.ts` | A model id with no reasoning-effort suffix is accepted as the base model; with no effort the option reports an empty currentValue and the session carries no effort selection. |
+| Standard prompt suggestions | `src/CodexAcpServer.ts`, `src/PromptSuggestionGenerator.ts`, `src/tool-calls/ClientCapabilities.ts`, `src/AcpV2ClientCapabilities.ts` | A client that advertises `session.promptSuggestions` gets the predicted follow-up prompt as ACP's `prompt_suggestions_update`, on v1 and v2; AIR keeps the `_meta` form. |
 | Standalone releases     | `scripts/package-release.mjs`, `.github/workflows/jaz-release.yml` | Per-platform archives with the matching Codex runtime when a `v*-jaz.*` tag is pushed; `@openai/codex` is pinned exactly so a release is reproducible.                |
 
 ## Upstream tests
 
 Upstream tests run unmodified, except where a patch changes the behaviour under test:
 `src/__tests__/CodexACPAgent/prompt-v2-steering.test.ts` adds the cases where a slash command or a
-`$skill` must not join a running turn's steer, and the e2e/integration fixtures pin their fixture
+`$skill` must not join a running turn's steer, `src/__tests__/CodexACPAgent/prompt-suggestions.test.ts`
+adds the client that advertised `session.promptSuggestions`, and the e2e/integration fixtures pin their fixture
 model ids to a non-null effort (the patch makes effort nullable).
 
 ## v2.13.0 notes
