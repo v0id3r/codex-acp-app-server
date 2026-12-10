@@ -128,7 +128,7 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           target_commitish: ${{ github.sha }}
           body: |
-            Upstream codex-acp 2.11.0 with Codex CLI 0.171.0, packaged as a standalone archive per platform.
+            Upstream codex-acp 2.13.0 with Codex CLI 0.172.0, packaged as a standalone archive per platform.
 
             On top of upstream: a steering fix for queued prompts and the base model id without the effort suffix, both offered upstream, plus this packaging.
           generate_release_notes: false

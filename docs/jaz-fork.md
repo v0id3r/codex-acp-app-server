@@ -1,6 +1,6 @@
 # Jaz fork
 
-This fork is upstream [codex-acp](https://github.com/agentclientprotocol/codex-acp) v2.12.0 plus the
+This fork is upstream [codex-acp](https://github.com/agentclientprotocol/codex-acp) v2.13.0 plus the
 patches below and standalone packaging. Each patch is meant to go upstream; drop it once upstream
 covers its contract.
 
@@ -17,8 +17,9 @@ Upstream tests run unmodified, except where a patch changes the behaviour under 
 `$skill` must not join a running turn's steer, and the e2e/integration fixtures pin their fixture
 model ids to a non-null effort (the patch makes effort nullable).
 
-## v2.12.0 notes
+## v2.13.0 notes
 
-Upstream v2.12.0 adds session cursors and in-place session rewind (`_session/rewind`) on ACP v1 and
-v2, AIR-gated like Claude's. The fork takes it unchanged. A client that does not declare the rewind
-capability sees no rewind and no behaviour change.
+Upstream v2.13.0 adds read-only session history replay through `_session/read` with replay
+cursors, shows messages between Codex subagents and their parents, and sends MCP permission prompt
+metadata on ACP v2. Session cursors and `_session/read` are AIR-gated or ignored by a client that
+does not use them. The fork pins Codex CLI 0.172.0, the version upstream v2.13.0 ships with.
