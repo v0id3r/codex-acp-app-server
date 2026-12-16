@@ -10,6 +10,7 @@ import type {
 import {type Error as AcpError, type PlanEntry, RequestError} from "@agentclientprotocol/sdk/unstable";
 import {ACPSessionConnection, type AcpClientConnection, type UpdateSessionEvent} from "./ACPSessionConnection";
 import {type AccountQuota, isQuotaExceeded, QuotaExceededError} from "./AccountQuota";
+import type {AsyncQuestionElicitations} from "./CodexAsyncQuestions";
 import {normalizeSessionTitle} from "./SessionTitle";
 import type {
     AccountRateLimitsUpdatedNotification,
@@ -273,6 +274,7 @@ export class CodexEventHandler {
         private readonly supportsCompaction: boolean,
         private readonly supportsNotices: boolean,
         private readonly accountQuota?: AccountQuota,
+        private readonly asyncQuestions?: AsyncQuestionElicitations,
     ) {
         this.sessionState = sessionState;
         this.supportsTypedSessionFailures = supportsTypedSessionFailures;
@@ -1101,9 +1103,14 @@ export class CodexEventHandler {
                 return this.renderer.render(WebSearchReporter.completed(event.item));
             case "collabAgentToolCall":
                 return this.renderer.render(this.subagents.legacyCollaborationCompleted(event.item));
-            case "agentMessage":
+            case "agentMessage": {
                 this.rememberAgentMessagePhase(event.item, event.threadId);
-                return this.flushAgentMessageText(event.item, event.threadId);
+                const text = this.flushAgentMessageText(event.item, event.threadId);
+                if (this.asyncQuestions?.showForm(event.threadId, event.item, async () => {
+                    if (text) await this.publishUpdate(text);
+                })) return null;
+                return text;
+            }
             case "plan":
                 return await this.createCompletedPlanEvent(event.item);
             case "contextCompaction":

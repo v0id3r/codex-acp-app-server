@@ -82,6 +82,11 @@ describe.each([1, 2] as const)('async Codex questions over ACP v%i', (protocolVe
         return client.transcript.flatMap(entry => "elicitationRequest" in entry ? [entry.elicitationRequest] : []);
     }
 
+    function agentMessages(client: PromptSession) {
+        return client.transcript.flatMap(entry => "sessionUpdate" in entry && entry.sessionUpdate.sessionUpdate === "agent_message_chunk"
+            ? [entry.sessionUpdate.content] : []);
+    }
+
     function notices(client: PromptSession) {
         return client.transcript.flatMap(entry => "sessionUpdate" in entry && entry.sessionUpdate.sessionUpdate === "notice"
             ? [entry.sessionUpdate] : []);
@@ -94,13 +99,24 @@ describe.each([1, 2] as const)('async Codex questions over ACP v%i', (protocolVe
         }));
         await askDuringTurn(client);
         await vi.waitFor(() => expect(steers).toHaveLength(1));
+        client.emit(itemCompleted({...questionItem, id: "notice", questions: [], text: "Still working."}));
         await finishTurn(client);
+        expect(agentMessages(client)).toEqual([{type: "text", text: "Still working."}]);
 
         await expect(dump({
             elicitationRequests: elicitationRequests(client),
             steers,
             notices: notices(client),
         })).toMatchFileSnapshot(`data/async-questions-v${protocolVersion}-answered.json`);
+    });
+
+    it('shows the question text if the form request fails', async () => {
+        const {client} = await connect(async () => { throw RequestError.internalError(undefined, "Cannot open form"); });
+        await askDuringTurn(client);
+        await vi.waitFor(() => expect(agentMessages(client)).toHaveLength(1));
+        await finishTurn(client);
+        expect(elicitationRequests(client)).toHaveLength(1);
+        expect(agentMessages(client)).toEqual([{type: "text", text: questionItem.text}]);
     });
 
     it('identifies separate forms in the same turn by their questions', async () => {

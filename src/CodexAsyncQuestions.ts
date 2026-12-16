@@ -17,7 +17,6 @@
  */
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import {type AcpClientConnection, AcpV2Connection} from "./ACPSessionConnection";
-import type {ServerNotification} from "./app-server";
 import type {ThreadItem, ToolRequestUserInputQuestion} from "./app-server/v2";
 import {buildUserInputSchema, userInputAnswers, userInputAnswerText} from "./CodexElicitationHandler";
 import type {SessionSteeringResponse, SessionSteerRequest} from "./AcpExtensions";
@@ -141,7 +140,7 @@ export class AsyncQuestionClient {
     ) {}
 
     /** Sends the elicitation without marking the session as waiting for the user. */
-    createElicitation(request: acp.CreateElicitationRequest, signal: AbortSignal): Promise<acp.CreateElicitationResponse> {
+    async createElicitation(request: acp.CreateElicitationRequest, signal: AbortSignal): Promise<acp.CreateElicitationResponse> {
         const v2 = AcpV2Connection.of(this.connection);
         return v2 !== null
             ? v2.createElicitation(request, {cancellationSignal: signal}, {userAction: false})
@@ -182,30 +181,17 @@ export class AsyncQuestionElicitations {
         private readonly client: AsyncQuestionClient,
     ) {}
 
-    /** Opens the questions of a completed async message without waiting for an answer. */
-    handleNotification(notification: ServerNotification): void {
-        switch (notification.method) {
-            case "item/completed": {
-                const {threadId, item} = notification.params;
-                if (threadId === this.sessionId && item.type === "agentMessage" && item.delivery === "async"
-                    && (item.questions?.length ?? 0) > 0) {
-                    this.ask(item);
-                }
-                return;
-            }
-            default:
-                return;
-        }
-    }
-
     /** Cancels every open question, when the session closes or its app-server is gone. */
     dispose(): void {
         for (const request of this.requests.values()) request.abort();
         this.requests.clear();
     }
 
-    private ask(message: AsyncQuestionMessage): void {
-        if (!clientSupportsFormElicitation(this.clientCapabilities) || this.requests.has(message.id)) return;
+    /** Returns true when the form takes the place of the live message. */
+    showForm(threadId: string, message: AsyncQuestionMessage, showText: () => Promise<void>): boolean {
+        if (threadId !== this.sessionId || message.delivery !== "async" || !message.questions?.length
+            || !clientSupportsFormElicitation(this.clientCapabilities)) return false;
+        if (this.requests.has(message.id)) return true;
         const pending = new AbortController();
         this.requests.set(message.id, pending);
         const questions = formQuestions(message);
@@ -220,12 +206,16 @@ export class AsyncQuestionElicitations {
             _meta: {codex: {delivery: "async"}},
         };
         void this.client.createElicitation(request, pending.signal).then(
-            response => this.answer(message, questions, response)
-                .catch(error => logger.error("Failed to deliver an async question answer", error)),
-            error => logger.log("Async question closed without an answer", {sessionId: this.sessionId, error}),
-        ).finally(() => {
+            response => this.answer(message, questions, response),
+            error => {
+                if (pending.signal.aborted) return;
+                logger.log("Async question form failed", {sessionId: this.sessionId, error});
+                return showText();
+            },
+        ).catch(error => logger.error("Failed to deliver an async question or answer", error)).finally(() => {
             if (this.requests.get(message.id) === pending) this.requests.delete(message.id);
         });
+        return true;
     }
 
     private async answer(
