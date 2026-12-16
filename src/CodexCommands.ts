@@ -27,7 +27,7 @@ export type CommandHandleResult =
     | { handled: true, turnCompleted?: TurnCompletedNotification };
 
 export type PromptKind =
-    | { kind: "prompt" }
+    | { kind: "prompt", steerable: boolean }
     | { kind: "localCommand", name: string }
     | { kind: "codexTurnCommand", name: string };
 
@@ -317,9 +317,13 @@ export class CodexCommands {
      * command handled locally without a Codex turn, or as a command that runs a Codex turn.
      * Keep in sync with `tryHandleCommand`.
      */
-    classifyPrompt(prompt: acp.ContentBlock[]): PromptKind {
+    classifyPrompt(prompt: acp.ContentBlock[], session: SessionState): PromptKind {
         const command = this.parseCommand(prompt);
-        if (command === null || command.name.startsWith("$")) return {kind: "prompt"};
+        if (command === null) {
+            const first = prompt[0];
+            const skill = first?.type === "text" ? /^\s*(\$\S+)/.exec(first.text)?.[1] : undefined;
+            return {kind: "prompt", steerable: !skill || !this.snapshots.get(session)?.commands.some(c => c.name === skill)};
+        }
         switch (command.name) {
             case "plan":
             case "status":
@@ -344,7 +348,7 @@ export class CodexCommands {
                 return {kind: "codexTurnCommand", name: command.name};
             }
             default:
-                return {kind: "prompt"};
+                return {kind: "prompt", steerable: command.name.includes("/")};
         }
     }
 

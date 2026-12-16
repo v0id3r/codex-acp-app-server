@@ -33,8 +33,8 @@ describe('native v2 prompt steering', () => {
         expectConformingV2SessionUpdates();
     });
 
-    async function connect(version: 1 | 2 = 2): Promise<void> {
-        client = await connectSession(version);
+    async function connect(version: 1 | 2 = 2, options?: Parameters<typeof connectSession>[1]): Promise<void> {
+        client = await connectSession(version, options);
         steers = [];
         client.setCodexResponse('turn/steer', async params => {
             steers.push(params as SteerParams);
@@ -82,20 +82,35 @@ describe('native v2 prompt steering', () => {
             .toEqual([{state: 'running'}, {state: 'idle', stopReason: 'end_turn'}]);
     });
 
+    it.each(['$review-code check the diff', '/custom test'])('queues %s for its own turn', async text => {
+        await connect(2, {codexResponses: {'skills/list': async () => ({
+            data: [{cwd: '/workspace', errors: [], skills: [{name: 'review-code', path: '/workspace/.agents/skills/review-code/SKILL.md'}]}],
+        })}});
+        const response = client.sendPrompt([{type: 'text', text}]);
+        await settle();
+        expect(steers).toHaveLength(0);
+        client.emit(turnCompleted());
+        await client.promptRunFinished();
+        const messageId = await insertPromptInTurn(2, text);
+        await expect(response).resolves.toEqual({messageId});
+        client.emit(turnCompleted('turn-2'));
+        await client.promptRunFinished(1);
+    });
+
     it('inserts several follow-ups in order within one running turn', async () => {
         await connect();
-        const second = client.sendPrompt([{type: 'text', text: 'Two'}]);
-        const third = client.sendPrompt([{type: 'text', text: 'Three'}]);
+        const second = client.sendPrompt([{type: 'text', text: '/tmp/file is missing'}]);
+        const third = client.sendPrompt([{type: 'text', text: '$HOME is empty'}]);
         await vi.waitFor(() => expect(steers).toHaveLength(1));
-        client.emit(itemCompleted(userMessageItem(steers[0]!.clientUserMessageId, 'Two')));
+        client.emit(itemCompleted(userMessageItem(steers[0]!.clientUserMessageId, '/tmp/file is missing')));
         await second;
         await vi.waitFor(() => expect(steers).toHaveLength(2));
-        client.emit(itemCompleted(userMessageItem(steers[1]!.clientUserMessageId, 'Three')));
+        client.emit(itemCompleted(userMessageItem(steers[1]!.clientUserMessageId, '$HOME is empty')));
         await third;
         expect(steers[1]!.clientUserMessageId).not.toBe(steers[0]!.clientUserMessageId);
         expect(userMessages(client).map(update => update.content)).toEqual([
             {type: 'text', text: 'Write a long paragraph.'},
-            {type: 'text', text: 'Two'}, {type: 'text', text: 'Three'},
+            {type: 'text', text: '/tmp/file is missing'}, {type: 'text', text: '$HOME is empty'},
         ]);
         expect(client.turnStartParams).toHaveLength(1);
         client.emit(turnCompleted());

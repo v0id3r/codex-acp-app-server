@@ -5787,7 +5787,7 @@ export class CodexAcpServer {
         // A prompt overlapping a running one is queued behind it rather than rejected: take this
         // session's place in the shared turn-start FIFO now (before any await), then wait. Nothing
         // observable happens until it reaches the front, unless the ID already exists in history.
-        const promptKind = this.availableCommands.classifyPrompt(request.prompt);
+        const promptKind = this.availableCommands.classifyPrompt(request.prompt, this.getSessionState(sessionId));
         const reservation = this.acquireTurnStartReservation(sessionId);
         if (reservation.needsWait || findRetained) {
             const drop = new AbortController();
@@ -5799,7 +5799,7 @@ export class CodexAcpServer {
                     void reservation.wait.then(() => reservation.release());
                     return {messageId};
                 }
-                if (reservation.needsWait && await this.steerOrWaitForV2Prompt(request, messageId, reservation, promptKind.kind === "prompt", waiting)) {
+                if (reservation.needsWait && await this.steerOrWaitForV2Prompt(request, messageId, reservation, promptKind.kind === "prompt" && promptKind.steerable, waiting)) {
                     void reservation.wait.then(() => reservation.release());
                     return {messageId};
                 }
@@ -6052,7 +6052,7 @@ export class CodexAcpServer {
         // A prompt that starts no model work, such as /status or a cancellation before the turn, used no tokens.
         sessionState.promptTokenUsage = null;
         sessionState.interruptTurnId = null;
-        const activePrompt = this.trackActivePrompt(params.sessionId, this.availableCommands.classifyPrompt(params.prompt));
+        const activePrompt = this.trackActivePrompt(params.sessionId, this.availableCommands.classifyPrompt(params.prompt, sessionState));
         let pendingTurnStart: PendingTurnStart | null = null;
         const ensurePendingTurnStart = (): PendingTurnStart => {
             if (pendingTurnStart === null) {
