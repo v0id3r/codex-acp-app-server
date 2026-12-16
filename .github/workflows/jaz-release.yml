@@ -56,6 +56,9 @@ jobs:
           bun-version: 1.3.11
       - run: npm ci
       - run: npm run bundle:${{ matrix.platform }}
+        env:
+          # Bun cannot move the Windows baseline executable across drives (oven-sh/bun#28327).
+          BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
       - run: node scripts/package-release.mjs
       - uses: actions/upload-artifact@v7
         with:
