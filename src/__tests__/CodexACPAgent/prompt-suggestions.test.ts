@@ -13,6 +13,7 @@ import {
 import type {ThreadItem} from "../../app-server/v2";
 
 const airCapabilities = {_meta: {jetbrains: {air: {version: 1}}}};
+const suggestionCapabilities = {session: {promptSuggestions: {}}};
 
 function agentMessage(text: string, phase: "commentary" | "final_answer" | null): ThreadItem {
     return {type: "agentMessage", id: `msg-${phase}`, text, phase, moderation: null, memoryCitation: null, delivery: null, questions: null};
@@ -26,6 +27,12 @@ function suggestionUpdates(client: PromptSession): unknown[] {
             ? [meta["promptSuggestions"]]
             : [];
     });
+}
+
+/** The `suggestions` of the `prompt_suggestions_update`s the client received, in order. */
+function standardSuggestionUpdates(client: PromptSession): unknown[] {
+    return client.scopedUpdates.flatMap(({update}) =>
+        update.sessionUpdate === "prompt_suggestions_update" ? [update.suggestions] : []);
 }
 
 /** Runs turn number `index` (from 0) to completion; its id is `turn-${index + 1}`. */
@@ -56,10 +63,11 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
 
     let sampleParams: Array<Record<string, unknown>> = [];
 
-    function connect(air: boolean) {
+    function connect(air: boolean, standard = false) {
+        const capabilities = {...air && airCapabilities, ...standard && suggestionCapabilities};
         sampleParams = [];
         return connectSession(protocolVersion, {
-            ...(air ? {clientCapabilities: airCapabilities, v1ClientCapabilities: airCapabilities} : {}),
+            clientCapabilities: capabilities, v1ClientCapabilities: capabilities,
             codexResponses: {
                 "thread/sample": async params => {
                     sampleParams.push(params as Record<string, unknown>);
@@ -92,6 +100,21 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
         ]);
     });
 
+    it.each([false, true])("publishes only the advertised standard suggestion (AIR: %s)", async air => {
+        const client = await connect(air, true);
+        closeClient = () => client.connection.close();
+
+        await runTurn(client, protocolVersion, 0, "Fix the bug", "Fixed the bug.");
+        await vi.waitFor(() => expect(standardSuggestionUpdates(client)).toEqual([
+            [{prompt: [{type: "text", text: "Run the tests"}]}],
+        ]));
+
+        await runTurn(client, protocolVersion, 1, "Run the tests", "Tests pass.");
+        await vi.waitFor(() => expect(standardSuggestionUpdates(client)).toHaveLength(3));
+        expect(standardSuggestionUpdates(client)[1]).toEqual([]);
+        expect(suggestionUpdates(client)).toEqual([]);
+    });
+
     /** The prediction samples the session's own thread, anchored at the turn that just completed. */
     it("samples the session thread with the completed turn id", async () => {
         const client = await connect(true);
@@ -103,8 +126,7 @@ describe.each([1, 2] as const)("predicted follow-up prompt over ACP v%i", (proto
         expect(sampleParams[0]).toMatchObject({threadId: sessionId, expectedTurnId: "turn-1"});
     });
 
-    /** A client that is not AIR never receives a prediction and no sample is requested. */
-    it("sends nothing to a client that is not AIR", async () => {
+    it("sends nothing without either capability", async () => {
         const client = await connect(false);
         closeClient = () => client.connection.close();
 
