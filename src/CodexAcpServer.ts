@@ -3798,7 +3798,7 @@ export class CodexAcpServer {
             }
             throw RequestError.invalidParams();
         }
-        const currentEffort = preferredEffort ?? ModelId.fromString(sessionState.currentModelId).effort;
+        const currentEffort = preferredEffort ?? ModelId.fromString(sessionState.currentModelId).effort ?? undefined;
         const effort = findSupportedEffort(model.supportedReasoningEfforts, currentEffort)
             ?? model.defaultReasoningEffort;
         this.applyModelAndEffort(sessionState, model, effort);
@@ -3841,7 +3841,7 @@ export class CodexAcpServer {
     private setSessionModels(sessionState: SessionState, client: CodexAcpClient, models: Model[]): void {
         const {model, effort} = ModelId.fromString(sessionState.currentModelId);
         sessionState.availableModels = models;
-        sessionState.currentModelId = client.createModelId(models, model, effort as ReasoningEffort).toString();
+        sessionState.currentModelId = client.createModelId(models, model, effort).toString();
         const currentModel = this.findCurrentModel(models, sessionState.currentModelId);
         sessionState.supportedReasoningEfforts = currentModel?.supportedReasoningEfforts ?? [];
         sessionState.supportedInputModalities = currentModel?.inputModalities ?? ["text", "image"];
@@ -4276,14 +4276,14 @@ export class CodexAcpServer {
             // Local selections survive while a model temporarily hides their picker.
             const selections: acp.InitialSessionConfigOption[] = [
                 {configId: MODEL_CONFIG_ID, value: model},
-                {configId: REASONING_EFFORT_CONFIG_ID, value: effort},
                 {configId: SPEED_CONFIG_ID, value: previous.speedTier ?? SPEED_OFF},
                 {configId: MODE_CONFIG_ID, value: previous.agentMode.id},
             ];
+            if (effort !== null) selections.push({configId: REASONING_EFFORT_CONFIG_ID, value: effort});
             for (const entry of selections) {
                 if (!previous.localConfigOverrides.has(entry.configId)) continue;
                 try {
-                    this.changeLocalConfigOption(state, entry, effort);
+                    this.changeLocalConfigOption(state, entry, effort ?? undefined);
                 } catch (error) {
                     // The new workspace or model catalog may no longer offer this choice.
                     if (!(error instanceof RequestError && error.code === -32602)) throw error;
@@ -4313,7 +4313,7 @@ export class CodexAcpServer {
                 isAirClient(this.clientCapabilities),
             ));
         }
-        if (sessionState.supportedReasoningEfforts.length > 0) {
+        if (sessionState.supportedReasoningEfforts.length > 0 && currentModelId.effort !== null) {
             configOptions.push(
                 createReasoningEffortConfigOption(
                     sessionState.supportedReasoningEfforts,
