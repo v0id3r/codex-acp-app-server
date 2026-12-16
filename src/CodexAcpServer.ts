@@ -5797,7 +5797,7 @@ export class CodexAcpServer {
         throwIfRequestCancelled(signal);
         const {sessionId} = request;
         // Reserve a place before the first await so a history read cannot reorder prompts.
-        const promptKind = this.availableCommands.classifyPrompt(request.prompt);
+        const promptKind = this.availableCommands.classifyPrompt(request.prompt, this.getSessionState(sessionId));
         const reservation = this.acquireTurnStartReservation(sessionId);
         if (reservation.needsWait || findRetained) {
             const drop = new AbortController();
@@ -5806,7 +5806,7 @@ export class CodexAcpServer {
             try {
                 const retainedId = findRetained && await withRequestCancellation(findRetained(), waiting);
                 if (retainedId != null || (reservation.needsWait && await this.steerOrWaitForV2Prompt(
-                    request, messageId, reservation, promptKind.kind === "prompt", waiting,
+                    request, messageId, reservation, promptKind.kind === "prompt" && promptKind.steerable, waiting,
                 ))) {
                     // Answer now, but keep later prompts behind the work already in the queue.
                     void reservation.wait.then(() => reservation.release());
@@ -6059,7 +6059,7 @@ export class CodexAcpServer {
         // A prompt that starts no model work, such as /status or a cancellation before the turn, used no tokens.
         sessionState.promptTokenUsage = null;
         sessionState.interruptTurnId = null;
-        const activePrompt = this.trackActivePrompt(params.sessionId, this.availableCommands.classifyPrompt(params.prompt));
+        const activePrompt = this.trackActivePrompt(params.sessionId, this.availableCommands.classifyPrompt(params.prompt, sessionState));
         let pendingTurnStart: PendingTurnStart | null = null;
         const onTurnStartPending = () => {
             sessionState.lastTokenUsage = null;
