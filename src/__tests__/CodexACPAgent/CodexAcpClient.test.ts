@@ -4251,11 +4251,6 @@ describe('ACP server test', { timeout: 40_000 }, () => {
         expect(result).toEqual(ModelId.create('MiniMax-M3', 'high'));
     });
 
-    it('should default the effort for an uncatalogued model when reasoningEffort is null', () => {
-        const result = fixture.getCodexAcpClient().createModelId(mockModels, 'MiniMax-M3', null);
-        expect(result).toEqual(ModelId.create('MiniMax-M3', 'medium'));
-    });
-
     /**
      * Sets up a mock fixture with turnStart/awaitTurnCompleted spied on,
      * and a given session state. Returns the fixture and turnStart spy.

@@ -1553,7 +1553,7 @@ export class CodexAcpClient {
         // every turn and makes requests to custom-provider endpoints fail with
         // "unknown model".
         if (modelId) {
-            return ModelId.create(modelId, reasoningEffort ?? "medium");
+            return ModelId.create(modelId, reasoningEffort);
         }
 
         const defaultModel = availableModels.find(m => m.isDefault);
@@ -1669,7 +1669,6 @@ export class CodexAcpClient {
         stopSignal?: AbortSignal,
     ): Promise<TurnCompletedNotification | null> {
         const input = buildPromptItems(request.prompt);
-        const effort = modelId.effort as ReasoningEffort | null; //TODO remove unsafe conversion
         return await this.runPromptTurn({
             threadId: request.sessionId,
             input: input,
@@ -1680,7 +1679,7 @@ export class CodexAcpClient {
                 : {runtimeWorkspaceRoots: [cwd, ...additionalDirectories]}),
             ...(agentMode?.permissionProfileId && {permissions: agentMode.permissionProfileId}),
             summary: disableSummary ? "none" : "auto",
-            effort: effort,
+            effort: modelId.effort,
             model: modelId.model,
             serviceTier: serviceTier,
             ...(clientUserMessageId !== undefined ? {clientUserMessageId} : {}),
