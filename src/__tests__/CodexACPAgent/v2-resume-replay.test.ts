@@ -590,6 +590,8 @@ describe('resume replay of async question answers', () => {
         completedAt: null,
         durationMs: null,
         items: [
+            {type: "agentMessage", id: "call-question", text: "Which environment?", phase: "final_answer",
+                moderation: null, memoryCitation: null, delivery: "async", questions: [{title: "Which environment?", options: null}]},
             {type: "userMessage", id: "answer", clientId: null, content: [{type: "text", text: reply, text_elements: []}]},
             {type: "userMessage", id: "quoted", clientId: null, content: [{type: "text", text: `Quoted: ${reply}`, text_elements: []}]},
         ],
@@ -613,6 +615,8 @@ describe('resume replay of async question answers', () => {
         }
 
         const interactions = updates.filter(({update}) => update.sessionUpdate === "tool_call_update");
+        expect(updates.filter(({update}) => update.sessionUpdate === "agent_message_chunk"))
+            .toMatchObject([{update: {content: {type: "text", text: "Which environment?"}}}]);
         const chunks = updates.filter(({update}) => update.sessionUpdate === "user_message_chunk");
         expect(chunks).toHaveLength(1);
         expect(chunks[0]?.update).toMatchObject({messageId: "quoted"});
@@ -643,10 +647,12 @@ describe('resume replay of async question answers', () => {
         await agent.initialize({protocolVersion: 1});
         await agent.loadSession({sessionId, cwd, mcpServers: []});
 
-        const chunks = fixture.getAcpConnectionEvents([])
+        const updates = fixture.getAcpConnectionEvents([])
             .filter((event) => event.method === "sessionUpdate")
-            .map((event) => event.args[0].update)
-            .filter((update: {sessionUpdate: string}) => update.sessionUpdate === "user_message_chunk");
+            .map((event) => event.args[0].update);
+        expect(updates.filter((update: {sessionUpdate: string}) => update.sessionUpdate === "agent_message_chunk"))
+            .toMatchObject([{content: {type: "text", text: "Which environment?"}}]);
+        const chunks = updates.filter((update: {sessionUpdate: string}) => update.sessionUpdate === "user_message_chunk");
         await expect(dump(chunks)).toMatchFileSnapshot('data/v1-load-session-async-question-answers.json');
     });
 });
