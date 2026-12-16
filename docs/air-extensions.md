@@ -1618,6 +1618,7 @@ After a turn ends normally, the adapter sends AIR the prompt the user is most li
 ```
 
 - The key is `_meta.promptSuggestions` on the session info update, not under `jetbrains.air`. Only AIR gets it.
+- If a client advertises `session.promptSuggestions`, it receives the standard ACP `prompt_suggestions_update` instead, even on AIR.
 - AIR shows the first non-blank `suggestions[].text` as gray text in an empty composer. Tab fills the composer without sending.
 - `suggestions: []` clears the prompt the client holds. The adapter sends it when a new prompt starts and when the new prediction is empty.
   The adapter does not repeat a value it already sent.
