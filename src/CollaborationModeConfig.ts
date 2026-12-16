@@ -1,5 +1,4 @@
 import type * as acp from "@agentclientprotocol/sdk/unstable";
-import type {ReasoningEffort} from "./app-server";
 import type {ModeKind} from "./app-server/ModeKind";
 import {ModelId} from "./ModelId";
 
@@ -34,7 +33,7 @@ export function createCodexCollaborationMode(mode: ModeKind, currentModelId: str
         mode,
         settings: {
             model: modelId.model,
-            reasoning_effort: modelId.effort as ReasoningEffort | null,
+            reasoning_effort: modelId.effort,
             developer_instructions: null,
         },
     };

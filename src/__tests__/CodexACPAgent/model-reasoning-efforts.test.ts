@@ -1,7 +1,7 @@
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
 import type {AnyMessage} from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import {createTestModel} from "../acp-test-utils";
-import {codexResponse, connectSession, createThread, cwd, sessionId} from "./v2-prompt-harness";
+import {codexResponse, connectSession, createThread, cwd, itemCompleted, sessionId, turnCompleted, turnStarted, userMessageItem} from "./v2-prompt-harness";
 
 /** An AIR client that declares no AIR capability. */
 const AIR_CLIENT = {_meta: {jetbrains: {air: {version: 1}}}};
@@ -64,6 +64,25 @@ const expectedEntries = [
 ];
 
 describe.each([1, 2] as const)("ACP v%s model reasoning efforts", version => {
+    it("resumes a custom model without imposing an unreported effort", async () => {
+        const client = await connectSession(version, {openSession: false, codexResponses: {
+            "thread/resume": async () => ({...codexResponse("thread/resume") as object, model: "custom", reasoningEffort: null}),
+        }});
+        try {
+            const {configOptions} = await client.request("session/resume", {sessionId, cwd, mcpServers: []});
+            expect(configOptions).not.toContainEqual(expect.objectContaining({category: "thought_level"}));
+            const response = client.sendPrompt([{type: "text", text: "Hello"}]);
+            await vi.waitFor(() => expect(client.turnStartParams).toHaveLength(1));
+            const params = client.turnStartParams[0]!;
+            client.emit(turnStarted());
+            client.emit(itemCompleted(userMessageItem(params["clientUserMessageId"] as string, "Hello")));
+            client.emit(turnCompleted());
+            await response;
+            await client.promptRunFinished();
+            expect(params).toMatchObject({model: "custom", effort: null});
+        } finally { client.connection.close(); }
+    });
+
     it("adds no per-model metadata for a client that is not AIR", async () => {
         const h = await connect(version, false);
         try {
