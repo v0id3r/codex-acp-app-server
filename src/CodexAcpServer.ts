@@ -88,6 +88,7 @@ import type {
     Account,
     AccountUpdatedNotification,
     GetAccountResponse,
+    ItemCompletedNotification,
     Model,
     ReasoningEffortOption,
     Thread,
@@ -1973,6 +1974,7 @@ export class CodexAcpServer {
                         clientSupportsCompaction(this.clientCapabilities),
                         clientSupportsNotices(this.clientCapabilities),
                         this.accountQuota,
+                        (completed, showText) => this.openQuestionForm(sessionState, completed, showText),
                     );
                 }
                 await this.trackCodexForegroundWork(sessionState, event);
@@ -1982,7 +1984,6 @@ export class CodexAcpServer {
                 // Codex-started turns carry no `userMessage` item; `handleSessionScopedNotification`
                 // already drops that item type, so nothing is synthesized here.
                 await baselineEventHandler.handleSessionScopedNotification(event);
-                this.handleAsyncQuestion(sessionState, event);
                 await this.trackCodexTurnCompletion(sessionState, event, baselineEventHandler);
             },
             this.routeChildApprovals(approvals),
@@ -6134,6 +6135,7 @@ export class CodexAcpServer {
                 clientSupportsCompaction(this.clientCapabilities),
                 clientSupportsNotices(this.clientCapabilities),
                 this.accountQuota,
+                (completed, showText) => this.openQuestionForm(sessionState, completed, showText),
             );
             eventHandler = promptEventHandler;
             const permissionLifecycle = this.permissionLifecycleContext(sessionState);
@@ -6204,8 +6206,6 @@ export class CodexAcpServer {
                         await observe(event);
                         if (duringTurn) await promptEventHandler.handleNotification(event);
                         else await promptEventHandler.handleSessionScopedNotification(event);
-                        // Show the question before asking for a response.
-                        this.handleAsyncQuestion(sessionState, event);
                     } catch (error) {
                         const {threadId, turnId} = extractTurnRouting(event);
                         // A review can use both the parent turn ID and the reviewer's interrupt ID.
@@ -6629,12 +6629,14 @@ export class CodexAcpServer {
         throw this.recovery.errorForGeneration(generation);
     }
 
-    /** Opens the form after the question text has been published. */
-    private handleAsyncQuestion(sessionState: SessionState, event: ServerNotification): void {
-        if (event.method !== "item/completed" || event.params.threadId !== sessionState.sessionId) return;
-        const {item, turnId, threadId: sessionId} = event.params;
-        if (item.type !== "agentMessage" || item.delivery !== "async" || !item.questions?.length
-            || !clientSupportsFormElicitation(this.clientCapabilities)) return;
+    /** Opens the form of an async question in place of its text. Returns false when there is no form to open. */
+    private openQuestionForm(
+        sessionState: SessionState,
+        {item, turnId, threadId: sessionId}: ItemCompletedNotification,
+        showText: () => Promise<void>,
+    ): boolean {
+        if (sessionId !== sessionState.sessionId || item.type !== "agentMessage" || item.delivery !== "async"
+            || !item.questions?.length || !clientSupportsFormElicitation(this.clientCapabilities)) return false;
 
         // A client that resumes mid-turn can receive the question without seeing turn/started.
         sessionState.currentTurnId ??= turnId;
@@ -6645,7 +6647,8 @@ export class CodexAcpServer {
             ));
             this.asyncQuestions.set(sessionId, questions);
         }
-        questions.ask(item);
+        questions.ask(item, showText);
+        return true;
     }
 
     /**

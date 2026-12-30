@@ -7,12 +7,14 @@ the questions were accepted, and the turn goes on.
 
 ## What the client sees
 
-- The message text (the questions and their options) is sent as an ordinary agent message.
-- If the client supports form elicitation, the adapter also sends a session-scoped
+- During a live turn, a client with form support receives a single session-scoped
   `elicitation/create` with one field per question. Its `message` is the first question. A batch
   includes a count, as in “Which environment? (+1 more)”. The form description explains that Codex
   keeps working while the user answers. Questions with suggested choices also accept free text.
   Each field is optional. The request carries `_meta.codex.delivery: "async"`.
+- Clients without form support receive the question text and options as an ordinary agent message.
+  The adapter also sends this text if the form request fails. History replay keeps the original
+  question text without opening a new form.
 - The adapter does not wait for the elicitation. On ACP v2 it does not count as a user action, so
   the session state stays `running` while the form is open.
 

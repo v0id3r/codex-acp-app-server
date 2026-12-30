@@ -274,6 +274,8 @@ export class CodexEventHandler {
         private readonly supportsCompaction: boolean,
         private readonly supportsNotices: boolean,
         private readonly accountQuota?: AccountQuota,
+        /** Shows a completed message as a form. Returns false when its text must be shown instead. */
+        private readonly openQuestionForm?: (event: ItemCompletedNotification, showText: () => Promise<void>) => boolean,
     ) {
         this.sessionState = sessionState;
         this.supportsTypedSessionFailures = supportsTypedSessionFailures;
@@ -1104,9 +1106,12 @@ export class CodexEventHandler {
                 return this.renderer.render(SleepReporter.completed(event.item));
             case "collabAgentToolCall":
                 return this.renderer.render(this.subagents.legacyCollaborationCompleted(event.item));
-            case "agentMessage":
+            case "agentMessage": {
                 this.rememberAgentMessagePhase(event.item, event.threadId);
-                return this.flushAgentMessageText(event.item, event.threadId);
+                const text = this.flushAgentMessageText(event.item, event.threadId);
+                const showText = async () => { if (text) await this.publishUpdate(text); };
+                return this.openQuestionForm?.(event, showText) ? null : text;
+            }
             case "plan":
                 return await this.createCompletedPlanEvent(event.item);
             case "contextCompaction":

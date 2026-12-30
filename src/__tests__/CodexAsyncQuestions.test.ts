@@ -70,17 +70,19 @@ describe("async question disposal", () => {
         const capabilities = {elicitation: {form: {}}, session: {notices: {}}};
         const client = new AsyncQuestionClient("thread-1", connection, capabilities, steering);
         const questions = new AsyncQuestionElicitations("thread-1", capabilities, client);
+        const showText = vi.fn(async () => {});
         questions.ask({
             type: "agentMessage", id: "question", text: "Which environment?", phase: "final_answer",
             moderation: null, memoryCitation: null, fileEnvironment: null, delivery: "async",
             questions: [{title: "Which environment?", options: ["Staging", "Production"]}],
-        });
+        }, showText);
         questions.dispose();
         answer(response);
         await pending;
         await new Promise(resolve => setTimeout(resolve, 0));
 
         expect(steering.executeOrQueueSteeringRequest).not.toHaveBeenCalled();
+        expect(showText).not.toHaveBeenCalled();
         if (response.action === "accept") {
             expect(connection.notify).toHaveBeenCalledExactlyOnceWith("session/update", {
                 sessionId: "thread-1",

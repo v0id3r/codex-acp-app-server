@@ -186,8 +186,11 @@ export class AsyncQuestionElicitations {
         this.requests.clear();
     }
 
-    /** Opens the questions of a completed async message without waiting for an answer. */
-    ask(message: AsyncQuestionMessage): void {
+    /**
+     * Opens the questions of a completed async message without waiting for an answer.
+     * `showText` shows the message when the client could not open the form.
+     */
+    ask(message: AsyncQuestionMessage, showText: () => Promise<void>): void {
         if (this.requests.has(message.id)) return;
         const pending = new AbortController();
         this.requests.set(message.id, pending);
@@ -203,10 +206,12 @@ export class AsyncQuestionElicitations {
             _meta: {codex: {delivery: "async"}},
         };
         void this.client.createElicitation(request, pending.signal).then(
-            response => this.answer(message, questions, response)
-                .catch(error => logger.error("Failed to deliver an async question answer", error)),
-            error => logger.log("Async question closed without an answer", {sessionId: this.sessionId, error}),
-        ).finally(() => {
+            response => this.answer(message, questions, response),
+            error => {
+                logger.log("Async question closed without an answer", {sessionId: this.sessionId, error});
+                return pending.signal.aborted ? undefined : showText();
+            },
+        ).catch(error => logger.error("Failed to deliver an async question or its answer", error)).finally(() => {
             if (this.requests.get(message.id) === pending) this.requests.delete(message.id);
         });
     }
